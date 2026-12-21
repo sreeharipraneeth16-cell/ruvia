@@ -89,9 +89,9 @@ Implemented in `index.html`:
 
 ### Important limits of the static deployment
 
-GitHub Pages is static hosting. It cannot set custom HTTP response headers and this repository has **no server, accounts, database or secret store**. Therefore:
+GitHub Pages is static hosting and does not allow this repository to configure custom HTTP response headers. It currently sends `Strict-Transport-Security` on `*.github.io` but sends no `Content-Security-Policy` or `X-Frame-Options` header, and this repository has **no server, accounts, database or secret store**. Therefore:
 
-- The CSP is delivered with a `<meta http-equiv>` tag. `frame-ancestors`, `X-Frame-Options`, HSTS, `Permissions-Policy`, `Cross-Origin-*` headers and CSP reporting cannot be enforced through a meta tag; a host/proxy with response headers is required for those.
+- The CSP is delivered with a `<meta http-equiv>` tag. `frame-ancestors`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`/`Cross-Origin-Resource-Policy`, CSP reporting and similar header-only controls cannot be enforced through a meta tag; a host/proxy with configurable response headers is required for those. On a custom domain, configure HSTS at that host/CDN as well.
 - A Gemini key entered in the UI lives in the user's browser and is sent to Google from the browser. **Never commit a real API key or any other secret to this repo or to `index.html`** — anything in static source is public. The committed value is a placeholder only.
 - Free-AI rate limiting, abuse prevention and content moderation are best-effort client-side only. The public Pollinations endpoint and Google Gemini are third-party services with their own availability, quotas, terms and privacy policies.
 - There is no login/authentication, no multi-device sync, no server-side backup, no payment flow and no server-side verification of AI outputs. `localStorage` is readable by anyone with access to the unlocked browser profile and is not encrypted.
