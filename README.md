@@ -47,7 +47,7 @@ python -m http.server 8080
 | Free AI recipes | Prompt with your ingredients and constraints is sent to `https://text.pollinations.ai/` (POST, with GET fallback). | No key. Public free tier with an approximate 45-second cooldown. |
 | Own-key recipes | Prompt is sent directly from your browser to `https://generativelanguage.googleapis.com/` with your `x-goog-api-key` header. | Your key is stored in `localStorage` (`ruvia_gemini_key`), never committed to this repo. |
 | Offline / provider failure | No request succeeds; the app shows on-device ideas built from your ingredients or an honest error/notice. | None. |
-| Recipe images and fonts | Loaded from Unsplash, Pexels, Wikimedia thumbnails and Google Fonts. | None. |
+| Recipe images and fonts | Loaded from Unsplash, Pexels, Burst (Shopify), Rawpixel and Wikimedia thumbnails, plus Google Fonts. | None. |
 
 AI output is validated in the browser before display (structure, ingredient alignment, diet/avoid-list/time/difficulty constraints). AI nutrition values are labelled **“Estimated by AI per serving”**. Curated recipes may show **“Typical estimate per serving — not laboratory-tested”** and a static popularity rating only when a popularity value exists. Ratings and notes you enter are private, on-device data.
 
@@ -71,6 +71,41 @@ All keys are plain `localStorage` entries (not encrypted). They may contain your
 
 Clearing browser site data removes these entries. The Profile section's export button creates a local JSON file from this data.
 
+## Food photography sources, formats and fallbacks
+
+All food photography is loaded directly from verified remote sources; there is no local image build pipeline. Every photo used by the homepage hero, Explore cards, category and cuisine tiles, profile cards, recipe details, cookbook cards and generated recipe cards was visually checked against its recipe and is unique across the curated catalog and Explore tiles.
+
+### Licensed sources
+
+| Host | Used for | Licence / notes |
+| --- | --- | --- |
+| `images.unsplash.com` | Hero, several curated recipes, Explore tiles and generated-card pool | Unsplash License (free commercial use, no attribution required). |
+| `images.pexels.com` | Curated recipes (e.g. French onion soup) | Pexels License (free use, no attribution required). |
+| `burst.shopifycdn.com` | Home hero, Creamy Tomato Pasta, category/cuisine upgrades, profile cards and generated-card pool | Burst by Shopify — free commercial-use stock photos, no attribution required. Serves JPEG only. |
+| `images.rawpixel.com` | Strawberry Chia Smoothie Bowl (CC0 public-domain food photo) | Rawpixel CC0 public-domain image. |
+| `thumb.wikimedia.org` | Curated recipes, Chinese/Mediterranean/Thai/French cuisine tiles | Wikimedia Commons thumbnails; individual files retain their Commons licence/attribution terms. |
+
+Each URL assignment lives in `EXPLORE_RECIPES`, `EXPLORE_CATEGORIES`, `EXPLORE_CUISINES`, the `profile-*` markup, the hero markup/preload in `<head>`, and the generated-card pool in `dishImage()`. The CSP `img-src` allow-list contains exactly these image hosts (plus `'self'`, `data:` and `blob:`).
+
+### Responsive delivery (`responsiveImageData` / `responsiveImageAttrs`)
+
+- **Unsplash:** `auto=format&fit=crop&w=<w>&q=80`; the CDN negotiates AVIF/WebP/JPEG from the browser `Accept` header and accepts arbitrary widths.
+- **Pexels:** `auto=compress&w=<w>`; already-compressed AVIF/WebP/JPEG negotiation at arbitrary widths.
+- **Burst:** `width=<w>&format=pjpg&exif=0&iptc=0`; arbitrary widths, JPEG only.
+- **Rawpixel:** fixed long-edge renders rewritten to real-width candidates — `image_1000` (782w) as `src`, plus `image_1000` 782w / `image_800` 800w / `image_1300` 1017w in `srcset`.
+- **Wikimedia:** thumbnails are only available at standard width buckets (250/330/500/960/1280/1920 px); requested widths are mapped up to the next standard bucket and deduplicated in `srcset`.
+- **Unknown hosts:** rendered as a single safe `src` with no `srcset`.
+
+Every generated `<img>` declares `width`/`height` for layout-shift prevention, `loading="lazy"` and `decoding="async"` by default, plus responsive `srcset`/`sizes` where the host supports it. The homepage hero and recipe-detail hero are exceptions that load eagerly with `fetchpriority="high"`; the homepage hero is also preloaded in `<head>` with matching `imagesrcset`/`imagesizes`.
+
+### Alt text, proportions and fallbacks
+
+- Images have descriptive alt text that names the dish or purpose (for example “Creamy Tomato Pasta — Italian dish, ready to serve”); decorative popular-row thumbnails use `alt=""` inside a labelled button.
+- Fixed CSS frames reserve each photo's space before it loads (Explore media `4/3` with an ivory placeholder, profile cards `16/8`, fixed-height cookbook/dish image frames, and the detail hero's fixed minimum height).
+- A global capture-phase `error` listener replaces any photo that fails to load with the inline branded `FALLBACK_IMG` SVG (allowed by CSP `data:`) and removes stale `srcset`/`sizes`. Explore also reveals each photo on load, skips the skeleton animation for cached images, and removes the skeleton once loaded.
+- Generated recipe cards use an 18-photo verified pool with keyword-aware selection (pasta, noodle soup, curry, tacos, sushi, salad, toast, crepes, fruit/smoothie, dessert, salmon, Greek/Mediterranean, appetizers and meat) and a per-render used-image `Set`, so recipes generated together never repeat the same photo.
+- AI-provided `image` values pass through `safeDishImageUrl`, which only accepts the five verified image hosts above; anything else is dropped and falls back to the generated-card pool.
+
 ## Security model and implemented controls
 
 Implemented in `index.html`:
@@ -79,7 +114,7 @@ Implemented in `index.html`:
   - scripts: same origin plus hashes of the two inline `<script>` blocks;
   - styles: same origin, inline styles (the app uses `style` attributes and `<style>`), Google Fonts CSS;
   - fonts: Google Fonts static files;
-  - images: same origin, `data:`, `blob:`, Unsplash, Pexels, Wikimedia thumbnails;
+  - images: same origin, `data:`, `blob:`, Unsplash, Pexels, Burst (Shopify), Rawpixel, Wikimedia thumbnails;
   - connections: same origin, Google Generative Language API, Pollinations text API;
   - `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`.
 - **No inline event handlers, `eval` or `new Function`.** Interactions are attached with `addEventListener` or delegated listeners.
@@ -147,7 +182,8 @@ Do not add `'unsafe-inline'` to `script-src`. After updating the hashes, verify 
 
 All checks were run against the final single-file `index.html` with the real CSP meta tag active (no CSP console errors):
 
-- **Real Chrome (Puppeteer), desktop 1440 and mobile 390×844, Explore:** 99 passed, 0 failed — curated boot, 33-recipe catalog hydration, hero/toolbar search by name, ingredient, cuisine, meal and category (including “international”), suggestions keyboard flow, popular-search buttons, category/cuisine/dietary/cooking-time/difficulty multi-filter combinations (up to five simultaneously), every sort mode (popular, highest rated, newest, quickest, A–Z) under active filters, active chips and chip removal, clear-all from toolbar/panel/empty state, cooking-time chips, empty state actions, show-all/Load More pagination, simulated filter error with retry, simulated hydration error with recovery, fallback lifecycle (present pre-hydration, kept on hydration failure, removed only after successful render), desktop and mobile reload initialization, card keyboard/tap open and focus return, favourite toggle without opening details, safe detail image attributes, zero console/page errors, no horizontal overflow.
+- **Real Chrome (Puppeteer), desktop 1440 and mobile 390×844, Explore:** 113 passed, 0 failed — curated boot, 33-recipe catalog hydration, hero/toolbar search by name, ingredient, cuisine, meal and category (including “international”), suggestions keyboard flow, popular-search buttons, category/cuisine/dietary/cooking-time/difficulty multi-filter combinations (up to five simultaneously), every sort mode (popular, highest rated, newest, quickest, A–Z) under active filters, active chips and chip removal, clear-all from toolbar/panel/empty state, cooking-time chips, empty state actions, show-all/Load More pagination, simulated filter error with retry, simulated hydration error with recovery, fallback lifecycle (present pre-hydration, kept on hydration failure, removed only after successful render), desktop and mobile reload initialization, card keyboard/tap open and focus return, favourite toggle without opening details, editorial imagery checks (five licensed image hosts, Unsplash `auto=format` / Pexels `auto=compress` negotiation, Burst `width`+`format=pjpg` srcset, Rawpixel `image_1000` src + 782/800/1017w srcset, Wikimedia standard-bucket mapping, responsive `srcset`/`sizes`, descriptive alt text, lazy/eager/async decoding attributes, no duplicate images across 33 recipes + 8 categories + 8 cuisines, unknown-host and unsafe-image rejection), detail hero responsive srcset with eager/high-priority loading, zero console/page errors, no horizontal overflow.
+- **Visual + live-network audit (Puppeteer, desktop 1440 and mobile 390×844):** homepage hero, Explore hero, all 8 category tiles, all 8 cuisine tiles (including four Wikimedia thumbnails), trending cards, all four profile cards, Creamy Tomato Pasta detail hero (Burst), Strawberry Chia Smoothie Bowl detail hero (Rawpixel) and generated cards all loaded with `naturalWidth > 0`, zero console errors, zero failed requests and zero horizontal overflow. Generated cards with four sample recipes showed four distinct, keyword-relevant photos (pasta bowl, fruit bowl, curry bowl, smoked salmon).
 - **Real Chrome, production hardening:** 48 passed, 0 failed — corrupted localStorage sanitization, profile/form limits, theme persistence/fallback, key panel validation/save/remove/reload behavior, mobile nav and profile popover Escape ordering/focus, ingredient/step/cooking-mode progress ARIA, cooking-mode focus trap, offline banner and offline on-device fallback, duplicate request guard, deep link to an Explore recipe.
 - **Real Chrome, no-JavaScript mode:** fallback message renders visibly (`1152×52` at 1440px), curated sections and search results are absent, and scripts do not run.
 - **jsdom regression suites:** upgrade 36/36, redesign 85/85, AI 258/258.
