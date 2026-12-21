@@ -8,7 +8,7 @@ Ruvia is a privacy-first recipe discovery and AI cooking assistant delivered as 
 ## What is in the app
 
 - **Create:** add ingredients, choose diet, time, style, cuisine, spice, servings and an optional avoid-list, then generate recipes with the free AI (no key) or your own Google Gemini key.
-- **Explore:** a curated 33-recipe catalog with search (name, ingredient, cuisine, meal), suggestions, category tiles, cuisine tiles, nine dietary/quick/budget filters, difficulty, sorting (popular, newest, quickest, rating, A–Z), combined filters, active filter chips, clear-all, pagination, and real loading, empty and error/retry states. Controls work on desktop and mobile (collapsible filter panel on small screens).
+- **Explore:** a curated 33-recipe catalog with search by name, ingredient, cuisine, meal type and recipe category (including category labels such as “Breakfast”, “Healthy meals” and “International cuisine”), live suggestions and popular searches, category tiles, cuisine tiles, seven dietary/budget filters, a dedicated cooking-time filter row (under 15 / under 30 minutes), difficulty, sorting (most popular, highest rated, newest, quickest, A–Z), combined filters, active filter chips, clear-all, Load More pagination, and real loading, empty and error/retry states. Controls work on desktop and mobile (collapsible filter panel on small screens).
 - **Recipe details:** ingredients with scaled servings, ingredient checklist, step-by-step method with optional timers, cooking mode with keyboard support and a focus trap, nutrition estimates, substitutions, personal rating/notes, sharing, print and save/cookbook actions.
 - **My Recipes and Profile:** saved recipes, favourites, collections, recently generated recipes, local profile and cooking preferences, personal statistics, theme, data export and clear-data controls.
 - **Privacy-first guest mode:** no account, no analytics, no server owned by this project. Personal data stays in this browser's `localStorage`.
@@ -18,11 +18,13 @@ Ruvia is a privacy-first recipe discovery and AI cooking assistant delivered as 
 Explore is fully JavaScript-driven: the catalog is validated and hydrated on load, then all search, filters, sorting and dynamic cards run in the browser.
 
 ```html
-<noscript><p class="explore-nojs">Recipe search, filters and the curated collection need JavaScript. Please enable JavaScript in your browser to explore Ruvia’s recipes.</p></noscript>
+<noscript id="exploreNojsFallback"><p class="explore-nojs">Recipe search, filters and the curated collection need JavaScript. Please enable JavaScript in your browser to explore Ruvia’s recipes.</p></noscript>
 ```
 
-- When JavaScript is **enabled**, `<noscript>` content is not rendered by the browser (its box is `0x0`), and Explore works normally. The fallback is not hidden with CSS; it is standard `<noscript>` behavior.
-- When JavaScript is **disabled or blocked** (browser setting, hardened preview, script-blocking extension), the message appears — and it is accurate, because the curated sections are rendered by JavaScript too.
+- When JavaScript is **enabled**, the browser does not render `<noscript>` content (its box is `0x0`) and it is not hidden with CSS. The Explore scripts initialize at the end of `<body>`, after the Explore markup exists, validate the catalog and render the UI.
+- The fallback element is **removed from the live DOM only after catalog hydration and the first Explore render succeed** (`removeExploreFallback()` in `loadExplore()`). It is not removed to hide a failure.
+- If catalog hydration fails, the fallback stays in the DOM while the Explore error panel with a retry button is shown. A successful retry then removes it.
+- When JavaScript is **disabled or blocked** (browser setting, hardened preview, script-blocking extension), the scripts never run, so the fallback stays and is displayed — and it is accurate, because the curated sections are rendered by JavaScript too.
 - If you see the fallback in a normal browser, JavaScript failed to run in that environment. Check the browser console and any script-blocking extension/preview setting.
 
 ## Running locally
@@ -145,8 +147,8 @@ Do not add `'unsafe-inline'` to `script-src`. After updating the hashes, verify 
 
 All checks were run against the final single-file `index.html` with the real CSP meta tag active (no CSP console errors):
 
-- **Real Chrome (Puppeteer), desktop 1440 and mobile 390×844, Explore:** 71 passed, 0 failed — curated boot, 33-recipe catalog hydration, hero and toolbar search, suggestions keyboard flow, category/cuisine/dietary/difficulty/multi-filter combinations, A–Z and quickest sorting, active chips and chip removal, clear-all, empty state actions, pagination/show-all, simulated filter error with retry, simulated hydration error with recovery, card keyboard/tap open and focus return, favourite toggle without opening details, safe detail image attributes, zero console/page errors, no horizontal overflow.
+- **Real Chrome (Puppeteer), desktop 1440 and mobile 390×844, Explore:** 99 passed, 0 failed — curated boot, 33-recipe catalog hydration, hero/toolbar search by name, ingredient, cuisine, meal and category (including “international”), suggestions keyboard flow, popular-search buttons, category/cuisine/dietary/cooking-time/difficulty multi-filter combinations (up to five simultaneously), every sort mode (popular, highest rated, newest, quickest, A–Z) under active filters, active chips and chip removal, clear-all from toolbar/panel/empty state, cooking-time chips, empty state actions, show-all/Load More pagination, simulated filter error with retry, simulated hydration error with recovery, fallback lifecycle (present pre-hydration, kept on hydration failure, removed only after successful render), desktop and mobile reload initialization, card keyboard/tap open and focus return, favourite toggle without opening details, safe detail image attributes, zero console/page errors, no horizontal overflow.
 - **Real Chrome, production hardening:** 48 passed, 0 failed — corrupted localStorage sanitization, profile/form limits, theme persistence/fallback, key panel validation/save/remove/reload behavior, mobile nav and profile popover Escape ordering/focus, ingredient/step/cooking-mode progress ARIA, cooking-mode focus trap, offline banner and offline on-device fallback, duplicate request guard, deep link to an Explore recipe.
-- **Real Chrome, no-JavaScript mode:** fallback message renders visibly (`1152×52` at 1440px) and scripts do not run.
+- **Real Chrome, no-JavaScript mode:** fallback message renders visibly (`1152×52` at 1440px), curated sections and search results are absent, and scripts do not run.
 - **jsdom regression suites:** upgrade 36/36, redesign 85/85, AI 258/258.
-- **Syntax:** both inline script blocks pass `node --check`.
+- **Syntax:** both inline script blocks pass `node --check`; CSP meta contains both current hashes and no placeholder.
